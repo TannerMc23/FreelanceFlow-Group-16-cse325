@@ -1,0 +1,76 @@
+@page "/clients"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.EntityFrameworkCore
+@using System.Security.Claims
+@using FreelanceFlow.Data
+@inject ApplicationDbContext Db
+@inject AuthenticationStateProvider AuthProvider
+
+<PageTitle>Clients</PageTitle>
+<h1>Clients</h1>
+
+<EditForm Model="newClient" OnValidSubmit="AddClient" FormName="addClient">
+    <DataAnnotationsValidator />
+    <ValidationSummary />
+    <div class="mb-2">
+        <label for="name">Name</label>
+        <InputText id="name" class="form-control" @bind-Value="newClient.Name" />
+    </div>
+    <div class="mb-2">
+        <label for="email">Email</label>
+        <InputText id="email" class="form-control" @bind-Value="newClient.Email" />
+    </div>
+    <div class="mb-2">
+        <label for="phone">Phone</label>
+        <InputText id="phone" class="form-control" @bind-Value="newClient.Phone" />
+    </div>
+    <button class="btn btn-primary" type="submit">Add Client</button>
+</EditForm>
+
+<table class="table mt-4">
+    <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th></th></tr></thead>
+    <tbody>
+    @foreach (var c in clients)
+    {
+        <tr>
+            <td>@c.Name</td><td>@c.Email</td><td>@c.Phone</td>
+            <td><button class="btn btn-sm btn-danger" @onclick="() => DeleteClient(c)">Delete</button></td>
+        </tr>
+    }
+    </tbody>
+</table>
+
+@code {
+    private Client newClient = new();
+    private List<Client> clients = new();
+    private string userId = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var auth = await AuthProvider.GetAuthenticationStateAsync();
+        userId = auth.User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? "";
+        await LoadClients();
+    }
+
+    private async Task LoadClients() =>
+        clients = await Db.Clients.Where(c => c.UserId == userId).OrderBy(c => c.Name).ToListAsync();
+
+    private async Task AddClient()
+    {
+        newClient.UserId = userId;
+        Db.Clients.Add(newClient);
+        await Db.SaveChangesAsync();
+        newClient = new();
+        await LoadClients();
+    }
+
+    private async Task DeleteClient(Client c)
+    {
+        Db.Clients.Remove(c);
+        await Db.SaveChangesAsync();
+        await LoadClients();
+    }
+}
