@@ -1,0 +1,112 @@
+@page "/invoices"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.EntityFrameworkCore
+@using System.Security.Claims
+@using FreelanceFlow.Data
+@inject ApplicationDbContext Db
+@inject AuthenticationStateProvider AuthProvider
+
+<PageTitle>Invoices</PageTitle>
+<h1>Invoices</h1>
+
+<a class="btn btn-primary mb-3" href="invoices/new">New Invoice</a>
+
+<div class="row g-2 mb-3">
+    <div class="col-md-6">
+        <label for="search" class="form-label">Search by invoice # or client</label>
+        <input id="search" class="form-control" @bind="search" @bind:event="oninput" />
+    </div>
+    <div class="col-md-4">
+        <label for="statusFilter" class="form-label">Status</label>
+        <select id="statusFilter" class="form-select" @bind="statusFilter">
+            <option value="">All</option>
+            <option>Draft</option>
+            <option>Sent</option>
+            <option>Paid</option>
+            <option>Overdue</option>
+        </select>
+    </div>
+</div>
+
+<div class="table-responsive">
+    <table class="table">
+        <thead>
+            <tr><th>Invoice #</th><th>Client</th><th>Due</th><th>Total</th><th>Status</th><th></th></tr>
+        </thead>
+        <tbody>
+        @foreach (var i in Filtered)
+        {
+            <tr>
+                <td>@i.InvoiceNumber</td>
+                <td>@i.Client?.Name</td>
+                <td>@i.DueDate.ToShortDateString()</td>
+                <td>@i.Total.ToString("C")</td>
+                <td>
+                    @if (i.IsOverdue)
+                    {
+                        <span class="badge bg-danger">Overdue</span>
+                    }
+                    else
+                    {
+                        <span class="badge bg-secondary">@i.Status</span>
+                    }
+                </td>
+                <td>
+                    @if (i.Status != InvoiceStatus.Paid)
+                    {
+                        <button class="btn btn-sm btn-success me-1" @onclick="() => MarkPaid(i)">Mark Paid</button>
+                    }
+                    <a class="btn btn-sm btn-secondary me-1" href="invoices/edit/@i.Id">Edit</a>
+                    <button class="btn btn-sm btn-danger" @onclick="() => Delete(i)">Delete</button>
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>
+
+@if (!Filtered.Any())
+{
+    <p>No invoices found.</p>
+}
+
+@code {
+    private List<Invoice> invoices = new();
+    private string userId = "";
+    private string search = "";
+    private string statusFilter = "";
+
+    private IEnumerable<Invoice> Filtered => invoices.Where(i =>
+        (string.IsNullOrWhiteSpace(search)
+            || i.InvoiceNumber.Contains(search, StringComparison.OrdinalIgnoreCase)
+            || (i.Client?.Name ?? "").Contains(search, StringComparison.OrdinalIgnoreCase))
+        && (statusFilter == ""
+            || (statusFilter == "Overdue" ? i.IsOverdue : (i.Status.ToString() == statusFilter && !i.IsOverdue))));
+
+    protected override async Task OnInitializedAsync()
+    {
+        var auth = await AuthProvider.GetAuthenticationStateAsync();
+        userId = auth.User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? "";
+        await Load();
+    }
+
+    private async Task Load() =>
+        invoices = await Db.Invoices.Include(i => i.Client).Include(i => i.Items)
+            .Where(i => i.UserId == userId).OrderByDescending(i => i.IssueDate).ToListAsync();
+
+    private async Task MarkPaid(Invoice i)
+    {
+        i.Status = InvoiceStatus.Paid;
+        await Db.SaveChangesAsync();
+    }
+
+    private async Task Delete(Invoice i)
+    {
+        Db.Invoices.Remove(i);
+        await Db.SaveChangesAsync();
+        await Load();
+    }
+}

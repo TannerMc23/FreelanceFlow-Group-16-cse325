@@ -1,0 +1,167 @@
+@page "/invoices/new"
+@page "/invoices/edit/{Id:int}"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.EntityFrameworkCore
+@using System.Security.Claims
+@using FreelanceFlow.Data
+@inject ApplicationDbContext Db
+@inject AuthenticationStateProvider AuthProvider
+@inject NavigationManager Nav
+
+<PageTitle>@(Id == 0 ? "New Invoice" : "Edit Invoice")</PageTitle>
+<h1>@(Id == 0 ? "New Invoice" : "Edit Invoice")</h1>
+
+@if (invoice is null)
+{
+    <p>Invoice not found.</p>
+}
+else if (clients.Count == 0)
+{
+    <p>You need to <a href="clients">add a client</a> before creating an invoice.</p>
+}
+else
+{
+    <EditForm Model="invoice" OnValidSubmit="Save">
+        <DataAnnotationsValidator />
+        <ValidationSummary />
+
+        <div class="row">
+            <div class="col-md-4 mb-2">
+                <label for="num">Invoice number</label>
+                <InputText id="num" class="form-control" @bind-Value="invoice.InvoiceNumber" />
+            </div>
+            <div class="col-md-4 mb-2">
+                <label for="client">Client</label>
+                <InputSelect id="client" class="form-select" @bind-Value="invoice.ClientId">
+                    <option value="0">-- Choose a client --</option>
+                    @foreach (var c in clients)
+                    {
+                        <option value="@c.Id">@c.Name</option>
+                    }
+                </InputSelect>
+            </div>
+            <div class="col-md-4 mb-2">
+                <label for="status">Status</label>
+                <InputSelect id="status" class="form-select" @bind-Value="invoice.Status">
+                    @foreach (var s in Enum.GetValues<InvoiceStatus>())
+                    {
+                        <option value="@s">@s</option>
+                    }
+                </InputSelect>
+            </div>
+            <div class="col-md-6 mb-2">
+                <label for="issue">Issue date</label>
+                <InputDate id="issue" class="form-control" @bind-Value="invoice.IssueDate" />
+            </div>
+            <div class="col-md-6 mb-2">
+                <label for="due">Due date</label>
+                <InputDate id="due" class="form-control" @bind-Value="invoice.DueDate" />
+            </div>
+        </div>
+
+        <h2 class="h5 mt-3">Line items</h2>
+        @for (int idx = 0; idx < invoice.Items.Count; idx++)
+        {
+            var item = invoice.Items[idx];
+            var n = idx + 1;
+            <div class="row g-2 mb-2 align-items-end">
+                <div class="col-md-5">
+                    <label for="desc-@n">Description (item @n)</label>
+                    <InputText id="@($"desc-{n}")" class="form-control" @bind-Value="item.Description" />
+                </div>
+                <div class="col-md-2">
+                    <label for="qty-@n">Quantity</label>
+                    <InputNumber id="@($"qty-{n}")" class="form-control" @bind-Value="item.Quantity" />
+                </div>
+                <div class="col-md-3">
+                    <label for="price-@n">Unit price ($)</label>
+                    <InputNumber id="@($"price-{n}")" class="form-control" @bind-Value="item.UnitPrice" />
+                </div>
+                <div class="col-md-2">
+                    <button type="button" class="btn btn-outline-danger" @onclick="() => RemoveItem(item)">
+                        Remove item @n
+                    </button>
+                </div>
+            </div>
+        }
+        <button type="button" class="btn btn-outline-primary mb-3" @onclick="AddItem">Add line item</button>
+
+        <p class="fs-5"><strong>Total: @invoice.Total.ToString("C")</strong></p>
+
+        <div class="mb-2">
+            <label for="notes">Notes</label>
+            <InputTextArea id="notes" class="form-control" @bind-Value="invoice.Notes" />
+        </div>
+
+        @if (error != "")
+        {
+            <div class="alert alert-danger" role="alert">@error</div>
+        }
+
+        <button class="btn btn-primary" type="submit">Save Invoice</button>
+        <a class="btn btn-secondary" href="invoices">Cancel</a>
+    </EditForm>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+    private Invoice? invoice;
+    private List<Client> clients = new();
+    private string userId = "";
+    private string error = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var auth = await AuthProvider.GetAuthenticationStateAsync();
+        userId = auth.User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? "";
+        clients = await Db.Clients.Where(c => c.UserId == userId).OrderBy(c => c.Name).ToListAsync();
+
+        if (Id == 0)
+        {
+            var count = await Db.Invoices.CountAsync(i => i.UserId == userId);
+            invoice = new Invoice { InvoiceNumber = $"INV-{count + 1:000}" };
+            invoice.Items.Add(new InvoiceItem());
+        }
+        else
+        {
+            invoice = await Db.Invoices.Include(i => i.Items)
+                .FirstOrDefaultAsync(i => i.Id == Id && i.UserId == userId);
+        }
+    }
+
+    private void AddItem() => invoice!.Items.Add(new InvoiceItem());
+    private void RemoveItem(InvoiceItem item) => invoice!.Items.Remove(item);
+
+    private async Task Save()
+    {
+        error = "";
+        if (invoice is null) return;
+
+        if (!clients.Any(c => c.Id == invoice.ClientId))
+        {
+            error = "Please choose a client.";
+            return;
+        }
+        if (invoice.Items.Count == 0 || invoice.Items.Any(i => string.IsNullOrWhiteSpace(i.Description)))
+        {
+            error = "Add at least one line item, and give each item a description.";
+            return;
+        }
+        if (invoice.DueDate.Date < invoice.IssueDate.Date)
+        {
+            error = "The due date can't be before the issue date.";
+            return;
+        }
+
+        if (Id == 0)
+        {
+            invoice.UserId = userId;
+            Db.Invoices.Add(invoice);
+        }
+        await Db.SaveChangesAsync();
+        Nav.NavigateTo("invoices");
+    }
+}
