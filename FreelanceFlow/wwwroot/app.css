@@ -58,3 +58,48 @@ h1:focus {
 .form-floating > .form-control-plaintext:focus::placeholder, .form-floating > .form-control:focus::placeholder {
     text-align: start;
 }
+
+/* ---- FreelanceFlow branding ---- */
+:root {
+    --brand: #0f766e;        /* teal: primary buttons */
+    --brand-dark: #115e59;   /* darker teal: links, headings, hover */
+    --brand-deep: #0f2a2e;   /* navy: sidebar */
+}
+
+/* System font stack: no external font download, which helps performance */
+body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+h1, h2 { color: var(--brand-dark); }
+
+a, .btn-link { color: var(--brand-dark); }
+
+.btn-primary {
+    color: #fff;
+    background-color: var(--brand);
+    border-color: var(--brand);
+}
+.btn-primary:hover, .btn-primary:focus {
+    color: #fff;
+    background-color: var(--brand-dark);
+    border-color: var(--brand-dark);
+}
+
+/* Clearly visible keyboard focus (WCAG 2.2) */
+:focus-visible {
+    outline: 3px solid #f59e0b;
+    outline-offset: 2px;
+}
+
+/* Skip link for keyboard and screen reader users */
+.skip-link {
+    position: absolute;
+    left: -9999px;
+    top: 0;
+    background: #fff;
+    color: var(--brand-dark);
+    padding: 0.5rem 1rem;
+    z-index: 1000;
+}
+.skip-link:focus { left: 0; }
