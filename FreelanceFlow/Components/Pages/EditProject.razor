@@ -1,0 +1,79 @@
+@page "/projects/edit/{Id:int}"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.EntityFrameworkCore
+@using System.Security.Claims
+@using FreelanceFlow.Data
+@inject ApplicationDbContext Db
+@inject AuthenticationStateProvider AuthProvider
+@inject NavigationManager Nav
+
+<PageTitle>Edit Project</PageTitle>
+<h1>Edit Project</h1>
+
+@if (project is null)
+{
+    <p>Project not found.</p>
+}
+else
+{
+    <EditForm Model="project" OnValidSubmit="Save">
+        <DataAnnotationsValidator />
+        <ValidationSummary />
+        <div class="mb-2">
+            <label for="name">Project name</label>
+            <InputText id="name" class="form-control" @bind-Value="project.Name" />
+        </div>
+        <div class="mb-2">
+            <label for="client">Client</label>
+            <InputSelect id="client" class="form-select" @bind-Value="project.ClientId">
+                @foreach (var c in clients)
+                {
+                    <option value="@c.Id">@c.Name</option>
+                }
+            </InputSelect>
+        </div>
+        <div class="mb-2">
+            <label for="rate">Hourly rate ($)</label>
+            <InputNumber id="rate" class="form-control" @bind-Value="project.HourlyRate" />
+        </div>
+        <div class="mb-2">
+            <label for="status">Status</label>
+            <InputSelect id="status" class="form-select" @bind-Value="project.Status">
+                <option>Active</option>
+                <option>Completed</option>
+                <option>On Hold</option>
+            </InputSelect>
+        </div>
+        <div class="mb-2">
+            <label for="desc">Description</label>
+            <InputTextArea id="desc" class="form-control" @bind-Value="project.Description" />
+        </div>
+        <button class="btn btn-primary" type="submit">Save</button>
+        <a class="btn btn-secondary" href="projects">Cancel</a>
+    </EditForm>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+    private Project? project;
+    private List<Client> clients = new();
+    private string userId = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var auth = await AuthProvider.GetAuthenticationStateAsync();
+        userId = auth.User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? "";
+        clients = await Db.Clients.Where(c => c.UserId == userId).OrderBy(c => c.Name).ToListAsync();
+        project = await Db.Projects.FirstOrDefaultAsync(p => p.Id == Id && p.UserId == userId);
+    }
+
+    private async Task Save()
+    {
+        if (project is null || !clients.Any(c => c.Id == project.ClientId)) return;
+        await Db.SaveChangesAsync();
+        Nav.NavigateTo("projects");
+    }
+}

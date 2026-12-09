@@ -1,0 +1,117 @@
+@page "/projects"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.EntityFrameworkCore
+@using System.Security.Claims
+@using FreelanceFlow.Data
+@inject ApplicationDbContext Db
+@inject AuthenticationStateProvider AuthProvider
+
+<PageTitle>Projects</PageTitle>
+<h1>Projects</h1>
+
+@if (clients.Count == 0)
+{
+    <p>You need to <a href="clients">add a client</a> before you can create a project.</p>
+}
+else
+{
+    <EditForm Model="newProject" OnValidSubmit="AddProject">
+        <DataAnnotationsValidator />
+        <ValidationSummary />
+        <div class="mb-2">
+            <label for="name">Project name</label>
+            <InputText id="name" class="form-control" @bind-Value="newProject.Name" />
+        </div>
+        <div class="mb-2">
+            <label for="client">Client</label>
+            <InputSelect id="client" class="form-select" @bind-Value="newProject.ClientId">
+                <option value="0">-- Choose a client --</option>
+                @foreach (var c in clients)
+                {
+                    <option value="@c.Id">@c.Name</option>
+                }
+            </InputSelect>
+        </div>
+        <div class="mb-2">
+            <label for="rate">Hourly rate ($)</label>
+            <InputNumber id="rate" class="form-control" @bind-Value="newProject.HourlyRate" />
+        </div>
+        <div class="mb-2">
+            <label for="status">Status</label>
+            <InputSelect id="status" class="form-select" @bind-Value="newProject.Status">
+                <option>Active</option>
+                <option>Completed</option>
+                <option>On Hold</option>
+            </InputSelect>
+        </div>
+        <div class="mb-2">
+            <label for="desc">Description</label>
+            <InputTextArea id="desc" class="form-control" @bind-Value="newProject.Description" />
+        </div>
+        <button class="btn btn-primary" type="submit">Add Project</button>
+    </EditForm>
+}
+
+<div class="table-responsive">
+    <table class="table mt-4">
+        <thead>
+            <tr><th>Project</th><th>Client</th><th>Rate</th><th>Status</th><th></th></tr>
+        </thead>
+        <tbody>
+        @foreach (var p in projects)
+        {
+            <tr>
+                <td>@p.Name</td>
+                <td>@p.Client?.Name</td>
+                <td>@p.HourlyRate.ToString("C")</td>
+                <td>@p.Status</td>
+                <td>
+                    <a class="btn btn-sm btn-secondary me-1" href="projects/edit/@p.Id">Edit</a>
+                    <button class="btn btn-sm btn-danger" @onclick="() => DeleteProject(p)">Delete</button>
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    private Project newProject = new();
+    private List<Project> projects = new();
+    private List<Client> clients = new();
+    private string userId = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var auth = await AuthProvider.GetAuthenticationStateAsync();
+        userId = auth.User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? "";
+        clients = await Db.Clients.Where(c => c.UserId == userId).OrderBy(c => c.Name).ToListAsync();
+        await LoadProjects();
+    }
+
+    private async Task LoadProjects() =>
+        projects = await Db.Projects.Include(p => p.Client)
+            .Where(p => p.UserId == userId).OrderBy(p => p.Name).ToListAsync();
+
+    private async Task AddProject()
+    {
+        // Make sure the chosen client belongs to this user
+        if (!clients.Any(c => c.Id == newProject.ClientId)) return;
+
+        newProject.UserId = userId;
+        Db.Projects.Add(newProject);
+        await Db.SaveChangesAsync();
+        newProject = new();
+        await LoadProjects();
+    }
+
+    private async Task DeleteProject(Project p)
+    {
+        Db.Projects.Remove(p);
+        await Db.SaveChangesAsync();
+        await LoadProjects();
+    }
+}
