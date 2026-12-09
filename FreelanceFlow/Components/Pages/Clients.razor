@@ -37,7 +37,7 @@
     {
         <tr>
             <td>@c.Name</td><td>@c.Email</td><td>@c.Phone</td>
-            <td><button class="btn btn-sm btn-danger" @onclick="() => DeleteClient(c)">Delete</button></td>
+            <td><a class="btn btn-sm btn-secondary me-1" href="clients/edit/@c.Id">Edit</a><button class="btn btn-sm btn-danger" @onclick="() => DeleteClient(c)">Delete</button></td>
         </tr>
     }
     </tbody>
