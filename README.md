@@ -10,7 +10,7 @@ FreelanceFlow is a Blazor web app that helps freelancers and solo contractors
 manage clients, projects, and invoices in one place and see what they are owed
 at a glance.
 
-**Live site:** [Azure URL, add after deployment]
+**Live site:** [\[Azure URL, add after deployment\]](https://freelanceflow-tanner.azurewebsites.net/)
 **Trello board:** https://trello.com/b/nHUcYMuP/freelanceflow-client-invoice-manager
 
 ## Features
